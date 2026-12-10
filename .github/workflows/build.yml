@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 准备源码
+        run: |
+          if [ -f AutoAim-UE4.zip ]; then
+            echo "==> 检测到源码压缩包，解压"
+            unzip -q AutoAim-UE4.zip
+            echo "SRC=AutoAim" >> $GITHUB_ENV
+          elif [ -f app/build.gradle ]; then
+            echo "==> 直接使用当前目录（整仓上传模式）"
+            echo "SRC=." >> $GITHUB_ENV
+          else
+            echo "!! 既没有 AutoAim-UE4.zip 也没有 app/build.gradle"
+            ls -la
+            exit 1
+          fi
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: 安装 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 NDK 和 CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-33" "build-tools;33.0.0" "ndk;25.2.9519653" "cmake;3.22.1"
+
+      - name: 安装 Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 7.5
+
+      - name: 编译
+        working-directory: ${{ env.SRC }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoAim-debug-apk
+          path: ${{ env.SRC }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
